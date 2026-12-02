@@ -10,7 +10,7 @@ import { verifyBill } from "./verifyBill";
 export default new Elysia()
   .get(
     "/bills/:billId",
-    async ({ params: { billId }, error }) => {
+    async ({ params: { billId }, status: error }) => {
       const bill = await loadBill(billId);
       if (!bill) {
         return error(404, "Bill not found");
@@ -408,7 +408,7 @@ export default new Elysia()
   )
   .post(
     "/bills/:billId",
-    async ({ params: { billId }, body: { verificationPayload }, error }) => {
+    async ({ params: { billId }, body: { verificationPayload }, status: error }) => {
       let bill = await loadBill(billId);
       if (!bill) {
         return error(404, "Bill not found");
@@ -430,7 +430,7 @@ export default new Elysia()
           <script>
             document.getElementById("progress-alert").textContent =
               "Redirecting…";
-            window.location.href = "/bills/${billId}";
+            window.location.replace(window.location.pathname);
           </script>
         `;
       };

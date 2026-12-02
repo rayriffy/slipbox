@@ -1,26 +1,57 @@
 {
-  "name": "slipbox",
+  "name": "@rayriffy/slipbox-gateway",
   "version": "1.0.50",
+  "description": "Elysia gateway for Slipbox bills and payment slip verification",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/gateway.d.mts",
+      "import": "./dist/gateway.mjs"
+    }
+  },
+  "files": ["dist", "THIRD_PARTY_NOTICES.md"],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rayriffy/slipbox.git"
+  },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "bun run --watch src/index.ts",
-    "start": "bun run src/index.ts"
+    "build": "bun --bun run tsdown",
+    "prepack": "bun run build",
+    "test": "bun test",
+    "typecheck": "bun --bun run tsc --noEmit",
+    "dev": "bun run --watch src/serve.ts",
+    "start": "bun run src/serve.ts"
+  },
+  "tsdown": {
+    "entry": "src/gateway.ts",
+    "format": "esm",
+    "dts": true,
+    "deps": {
+      "onlyBundle": ["@thai/html", "lodash-es"]
+    }
   },
   "dependencies": {
     "@rayriffy/grist-api": "^0.1.7",
     "@sec-ant/readable-stream": "^0.6.0",
-    "@thai/html": "npm:@jsr/thai__html",
-    "elysia": "latest",
     "ofetch": "^1.4.1",
     "promptparse": "^1.3.0",
-    "promptpay-qr": "^0.5.0",
-    "to-readable-stream": "^4.0.0"
+    "promptpay-qr": "^0.5.0"
+  },
+  "peerDependencies": {
+    "elysia": "^1.4.32"
   },
   "devDependencies": {
+    "@thai/html": "npm:@jsr/thai__html@0.1.0",
     "@tsconfig/bun": "^1.0.7",
     "@types/bun": "^1.1.14",
     "@types/node": "^22.10.2",
-    "bun-types": "latest"
-  },
-  "module": "src/index.js"
+    "bun-types": "latest",
+    "elysia": "1.4.32",
+    "tsdown": "^0.23.8",
+    "typescript": "~5.8.3"
+  }
 }
