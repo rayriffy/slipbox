@@ -3,10 +3,11 @@ import { ofetch } from "ofetch";
 export async function verifySlip(payload: string) {
   const url = Bun.env["SLIP_VERIFY_API_URL"]!;
   const auth = Bun.env["SLIP_VERIFY_AUTHORIZATION"]!;
+
   const result = await ofetch(`${url}`, {
-    headers: { authorization: auth },
+    headers: { 'x-authorization': auth },
     method: "POST",
-    body: { payload },
+    body: { data: payload },
   });
   return result;
 }
@@ -24,26 +25,32 @@ export function matchWithMask(a: string, b: string) {
 
 export function validateVerifiedSlip(options: {
   verificationResult: {
-    discriminator: string;
-    valid: boolean;
-    data: {
-      receiver: {
-        name: string | null;
-        displayName: string | null;
-        proxy?: { type: string; value: string };
-        account?: { type: string; value: string };
-        value: string;
-      };
-      amount: number;
-    };
+    success: boolean
+    transRef: string
+    amount: number
+    receiver: {
+      displayName: string
+      name: string
+      proxy: {
+        type: string
+        value: string
+      }
+      account: {
+        type: string
+        value: string
+      }
+    }
   };
   expectedAmount: number;
 }): { ok: true } | { ok: false; message: string } {
-  if (!options.verificationResult.valid) {
+  if (!options.verificationResult.success) {
     return { ok: false, message: "Invalid slip" };
   }
-  const data = options.verificationResult.data;
-  if (Math.abs(data.amount - options.expectedAmount) >= 0.005) {
+  const data = options.verificationResult;
+  
+  // round it to only 2 decimal places
+  const roundedExpectedAmount = Math.round(options.expectedAmount * 100) / 100;
+  if (Math.abs(data.amount - roundedExpectedAmount) >= 0.005) {
     return { ok: false, message: "Amount mismatch" };
   }
 

@@ -52,7 +52,7 @@ export default new Elysia()
                     Hello, <strong class="text-name">${bill.payer}</strong>.
                   </p>
                   <p>
-                    You received a bill from Thai for
+                    You received a bill from Riffy for
                     <strong class="text-name">${bill.description}</strong>.
                   </p>
                   ${billDetails}
@@ -124,6 +124,23 @@ export default new Elysia()
               <div class="slipbox-page" data-page-number="3">
                 ${renderPageHeader(3, "Upload Slip")}
                 <div class="slipbox-page-content">
+                  <!-- Error Alert -->
+                  <div id="errorAlert" class="alert alert-danger d-none">
+                    <div class="d-flex align-items-start gap-2">
+                      <iconify-icon icon="mdi:alert-circle" style="font-size:1.25rem;margin-top:0.125rem;"></iconify-icon>
+                      <div style="flex:1;">
+                        <strong>QR Code Not Detected</strong>
+                        <p class="mb-2" style="font-size:0.9em;">We could not detect a QR code in the provided image. Please try scanning the slip with your camera instead.</p>
+                        <div class="d-flex gap-2 flex-wrap">
+                          <button type="button" class="btn btn-sm btn-outline-danger" id="errorAlertClose">Dismiss</button>
+                          <button type="button" class="btn btn-sm btn-danger d-inline-flex align-items-center gap-1" id="scanFromAlert">
+                            <iconify-icon icon="mdi:scan-helper"></iconify-icon>
+                            Scan with Camera
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                   <p>
                     Please click the button below to upload the transfer slip
                     image:
@@ -232,14 +249,58 @@ export default new Elysia()
               "https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm"
             );
             const readerPromise = zxingPromise.then(
-              ({ BrowserQRCodeReader }) => {
-                return new BrowserQRCodeReader();
+              ({ BrowserQRCodeReader, DecodeHintType }) => {
+                // https://github.com/zxing-js/library/blob/master/src/core/DecodeHintType.ts
+                const hints = new Map();
+                hints.set(3, true); // TRY_HARDER
+                return new BrowserQRCodeReader(hints);
               }
             );
+            function resizeImageToCanvas(image, maxDimension) {
+              const canvas = document.createElement('canvas');
+              const ctx = canvas.getContext('2d');
+              let { width, height } = image;
+              
+              if (width > height && width > maxDimension) {
+                height = Math.round((height * maxDimension) / width);
+                width = maxDimension;
+              } else if (height > maxDimension) {
+                width = Math.round((width * maxDimension) / height);
+                height = maxDimension;
+              }
+              
+              canvas.width = width;
+              canvas.height = height;
+              ctx.drawImage(image, 0, 0, width, height);
+              return canvas;
+            }
+
             async function handleImage(image) {
               const reader = await readerPromise;
-              const result = await reader.decodeFromImageElement(image);
-              return handlePayload(result.text);
+              
+              // Try multiple strategies: original, then resized versions
+              // Resizing helps when JPEG compression artifacts cause QR checksum errors
+              const strategies = [
+                { name: 'original', source: image },
+                { name: 'resize-800', source: resizeImageToCanvas(image, 800) },
+                { name: 'resize-600', source: resizeImageToCanvas(image, 600) },
+                { name: 'resize-400', source: resizeImageToCanvas(image, 400) },
+              ];
+              
+              let lastError = null;
+              for (const strategy of strategies) {
+                try {
+                  const result = strategy.source instanceof HTMLCanvasElement
+                    ? await reader.decodeFromCanvas(strategy.source)
+                    : await reader.decodeFromImageElement(strategy.source);
+                  return handlePayload(result.text);
+                } catch (decodeError) {
+                  lastError = decodeError;
+                }
+              }
+              
+              // All strategies failed
+              throw lastError;
             }
             async function handlePayload(payload) {
               verificationPayloadInput.value = payload;
@@ -249,9 +310,38 @@ export default new Elysia()
               uploadSlip.disabled = true;
               scanSlip.disabled = true;
             }
+            const errorAlert = document.getElementById("errorAlert");
+            const errorAlertClose = document.getElementById("errorAlertClose");
+            const scanFromAlert = document.getElementById("scanFromAlert");
+
+            function showErrorAlert() {
+              errorAlert.classList.remove("d-none");
+            }
+            function hideErrorAlert() {
+              errorAlert.classList.add("d-none");
+            }
+
             uploadSlip.addEventListener("click", async () => {
-              const image = await obtainImage();
-              handleImage(image);
+              try {
+                const image = await obtainImage();
+                await handleImage(image);
+              } catch (error) {
+                console.error(error);
+                // Show error alert if QR code detection fails
+                if (error.name === "NotFoundException" || error.message?.includes("No MultiFormat Readers")) {
+                  showErrorAlert();
+                } else if (error.message !== "No file selected" && error.message !== "File selection cancelled") {
+                  // Show alert for other decoding errors, but not for user cancellation
+                  showErrorAlert();
+                }
+              }
+            });
+
+            errorAlertClose.addEventListener("click", hideErrorAlert);
+
+            scanFromAlert.addEventListener("click", async () => {
+              hideErrorAlert();
+              handlePayload(await scanQr());
             });
             async function scanQr() {
               return new Promise((resolve, reject) => {
@@ -285,7 +375,7 @@ export default new Elysia()
         }
         if (bill.status === "verificationFailed") {
           statusAlert = html`<div class="alert alert-danger">
-            Your payment information could not be verified. Contact Thai to
+            Your payment information could not be verified. Contact Riffy to
             resolve this issue.
           </div>`;
         }
@@ -294,19 +384,7 @@ export default new Elysia()
               Your payment has been verified: You sent me ฿${bill.amount}.
               Thanks again!
             </div>
-            ${billDetails}
-
-            <div class="text-muted mt-5">
-              <small>
-                <a
-                  href="https://www.youtube.com/watch?v=6jlH0t67IFs"
-                  class="text-muted"
-                  style="text-decoration: none"
-                  >Curious how this works?<br />Check out my YouTube video about
-                  Slipbox.</a
-                >
-              </small>
-            </div> `;
+            ${billDetails} `;
         }
         return html` <p>
             Hello, <strong class="text-name">${bill.payer}</strong>.
